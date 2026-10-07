@@ -15,16 +15,16 @@
   "clarity": {
     "enabled": true,
     "reviewed": true,
-    "minimumBuild": 89
+    "minimumBuild": 90
   },
   "metaMeasurement": {
-    "_comment": "Consent-gated rollout for build 89 and newer. minimumBuild prevents older clients without the privacy-choice UI from inheriting this rollout.",
+    "_comment": "ATT-aware rollout for build 90 and newer. Events run aggregate-only without iOS tracking authorization; advertiser ID access requires ATT.",
     "reviewed": true,
     "eventsEnabled": true,
     "advertiserIdEnabled": true,
     "attPromptEnabled": true,
     "limitedDataUse": false,
-    "minimumBuild": 89
+    "minimumBuild": 90
   },
   "founding": {
     "_comment": "To REOPEN the Circle set BOTH enabled:true AND status to 'open' (ignores cap) or 'auto' (offer until the live count hits cap). status 'closed' or enabled:false is a hard stop — every upsell routes to the paid paywall (/plus). The app fails closed: a dropped/partial founding block is treated as closed, never reopened. Keep in sync with the bundled asset.",
