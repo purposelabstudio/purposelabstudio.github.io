@@ -32,6 +32,11 @@
     "cap": 1111,
     "status": "closed"
   },
+  "onboardingExperiment": {
+    "_comment": "Journey onboarding is the 100% default. Set mode to 'story' or adjust journeyPercent to remotely roll back or run a split without an app update.",
+    "mode": "split",
+    "journeyPercent": 100
+  },
   "moreApps": [
     {
       "id": "crumbs",
