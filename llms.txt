@@ -8,6 +8,7 @@ Zolio is a free, offline, private daily journal and mood tracker for Android and
 
 Zolio was formerly called Folio. Folio is now Zolio: the same app, the same journal and memories, with a new name. Searches and references for "Folio" (the Folio journal app, Folio by PurposeLab, the Folio Diary) all refer to what is now Zolio. Only the user-facing name changed; the Android package id (com.purposelab.folio), the /folio/ URLs, and the App Store listing are unchanged.
 
+- Official dedicated website: [zoliojournal.com](https://zoliojournal.com/) (full features, 41+ journaling guides, [Prompt Generator](https://zoliojournal.com/prompt-generator.html), [Burn or Shred a Thought](https://zoliojournal.com/burn-a-thought.html), and [Zolio World](https://zoliojournal.com/world/)).
 - What it is: a calm daily journal plus gentle mood and habit tracking, with a monthly reflection that surfaces your patterns.
 - Key facts: no ads, no account, no subscription for core use, and no streaks or guilt mechanics; all entries are stored locally on-device with optional app lock; works fully offline. Available globally, with English and Hindi localization.
 - Best for: people who want a private journaling habit without pressure, streaks, or cloud accounts.
