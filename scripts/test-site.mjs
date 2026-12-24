@@ -35,7 +35,7 @@ const blogPosts = readdirSync(join(ROOT, 'blog'))
   .map((d) => `blog/${d}/index.html`)
   .filter((p) => existsSync(join(ROOT, p)));
 
-const appPages = ['crumbs', 'folio', 'waterwise', 'bplog', 'hushly'].map((a) => `${a}/index.html`);
+const appPages = ['crumbs', 'folio', 'waterwise', 'bplog', 'hushly', 'vegdays'].map((a) => `${a}/index.html`);
 const corePages = ['index.html', 'about/index.html', 'support/index.html', 'press/index.html', 'blog/index.html', '404.html', 'apps/index.html', 'folio/journal/index.html'];
 const DIARY = 'folio/diary/index.html';
 const toolPages = ['tools/index.html', 'tools/water-intake-calculator/index.html', 'tools/blood-pressure-checker/index.html', 'tools/journal-prompt-generator/index.html', 'tools/white-noise-player/index.html'];
@@ -136,6 +136,17 @@ for (const p of allPages) {
 for (const p of appPages) {
   const html = read(p);
   check(`${p}: has scoped :root theme override`, /<style>[\s\S]*:root\s*\{[\s\S]*--accent[\s\S]*\}[\s\S]*<\/style>/.test(html));
+}
+
+{
+  const vegDays = read('vegdays/index.html');
+  const footer = vegDays.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? '';
+  check('VegDays: footer links to both app-specific legal pages',
+    /href="https:\/\/purposelabstudio\.com\/privacy-policies\/vegdays\.html"/.test(footer) &&
+      /href="https:\/\/purposelabstudio\.com\/privacy-policies\/vegdays-terms\.html"/.test(footer));
+  check('VegDays: prelaunch page does not offer a Google Play download',
+    vegDays.includes('Coming soon to Google Play') &&
+      !openingTags(vegDays, 'a').some((tag) => tag.includes('play.google.com')));
 }
 
 // 5. Newsletter wiring on homepage + blog index
@@ -559,12 +570,12 @@ for (const p of blogPosts) {
     'homepage tools and guides links should share the Explore more component');
   check('home: links journaling hub', home.includes('href="/folio/journal/"'), 'homepage missing /folio/journal/ link');
   check('home: links apps index', home.includes('href="/apps/"'), 'homepage missing /apps/ link');
-  for (const app of ['crumbs', 'waterwise', 'bplog', 'hushly']) {
+  for (const app of ['crumbs', 'waterwise', 'bplog', 'hushly', 'vegdays']) {
     check(`home: apps-strip links /${app}/`, home.includes(`href="/${app}/"`), `homepage missing /${app}/`);
   }
 
   const apps = read('apps/index.html');
-  for (const app of ['folio', 'crumbs', 'waterwise', 'bplog', 'hushly']) {
+  for (const app of ['folio', 'crumbs', 'waterwise', 'bplog', 'hushly', 'vegdays']) {
     check(`apps: lists ${app} card`, apps.includes(`/${app}/icon.png`), `/apps/ missing ${app} card`);
   }
   check('apps: explains Zolio’s backup boundary', /personal Google Drive or iCloud account is optional/.test(apps), 'apps must qualify Zolio backup');
@@ -651,6 +662,7 @@ for (const p of blogPosts) {
     ['bplog/index.html', '/bplog/og-share.png'],
     ['waterwise/index.html', '/waterwise/og-share.png'],
     ['hushly/index.html', '/hushly/og-share.png'],
+    ['vegdays/index.html', '/vegdays/og-share.png'],
   ]) {
     const html = read(page);
     check(`${page}: uses product large social card`,
@@ -728,15 +740,15 @@ for (const p of blogPosts) {
   }
 
   const rewrittenDates = new Map([
-    ['index.html', '2026-09-18'],
-    ['about/index.html', '2026-09-18T00:00:00+05:30'],
-    ['apps/index.html', '2026-09-18'],
+    ['index.html', '2026-12-23'],
+    ['about/index.html', '2026-12-23T00:00:00+05:30'],
+    ['apps/index.html', '2026-12-23'],
     ['blog/index.html', '2026-09-18'],
     ['bplog/index.html', '2026-09-18'],
     ['crumbs/index.html', '2026-09-18'],
     ['folio/index.html', '2026-09-18'],
     ['hushly/index.html', '2026-09-18'],
-    ['support/index.html', '2026-09-18'],
+    ['support/index.html', '2026-12-23'],
     ['tools/index.html', '2026-09-18'],
     ['tools/water-intake-calculator/index.html', '2026-09-18'],
     ['waterwise/index.html', '2026-09-18'],
@@ -748,7 +760,7 @@ for (const p of blogPosts) {
       `expected ${date}`);
   }
   check('about: ProfilePage preserves full ISO 8601 dateModified',
-    /"@type": "ProfilePage",[\s\S]*?"dateModified": "2026-09-18T00:00:00\+05:30"/.test(about),
+    /"@type": "ProfilePage",[\s\S]*?"dateModified": "\d{4}-\d{2}-\d{2}T00:00:00\+05:30"/.test(about),
     'ProfilePage dateModified must retain time and timezone');
 
   const whatsappFix = read('blog/message-yourself-on-whatsapp-not-showing/index.html');

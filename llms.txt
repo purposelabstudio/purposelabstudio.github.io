@@ -24,6 +24,7 @@ Zolio was formerly called Folio. Folio is now Zolio: the same app, the same jour
 - [WaterWise: Drink Water Reminder](https://purposelabstudio.com/waterwise/): Stay hydrated with streaks, smart reminders, and one-tap logging. No ads, no paywall.
 - [BP Log: Blood Pressure Tracker](https://purposelabstudio.com/bplog/): Log readings from your home BP monitor. See AHA-classified trends, 7-day averages, and share PDF reports with your doctor. 100% offline.
 - [Hushly: Baby Sleep Sounds](https://purposelabstudio.com/hushly/): Soothing sounds to help your baby sleep peacefully. Curated audio, simple controls, no ads ever.
+- [VegDays: Household Food Calendar](https://purposelabstudio.com/vegdays/): See whether today is Veg Only or Non-Veg OK using weekly rules, festival dates, and date overrides. Free and offline in English and Hindi; coming soon to Google Play. [Privacy Policy](https://purposelabstudio.com/privacy-policies/vegdays.html) · [Terms and Conditions](https://purposelabstudio.com/privacy-policies/vegdays-terms.html).
 
 ## Tools
 
@@ -47,8 +48,8 @@ Zolio was formerly called Folio. Folio is now Zolio: the same app, the same jour
 - Crumbs' free tier is capped (currently 50 crumbs per month, with daily voice and image limits) rather than unlimited.
 - Zolio, WaterWise, BP Log and Hushly are offline-first: user data stays on the device, with no account and no cloud sync. Crumbs is the exception: it runs inside WhatsApp, stores crumbs server-side on Cloudflare, and sends message content to Google's Gemini API for understanding, transcription and recall. See https://purposelabstudio.com/privacy-policies/crumbs.html
 - Studio base: India; products are available to a global audience, with localization varying by app
-- Available on Google Play; Zolio is also on the Apple App Store
-- Built with Flutter (Zolio, Crumbs) and Kotlin with Jetpack Compose and Material 3 (WaterWise, BP Log, Hushly)
+- See each app's product page for store or access details. VegDays is coming soon to Google Play; Zolio is also on the Apple App Store.
+- Built with Flutter (Zolio, Crumbs, VegDays) and Kotlin with Jetpack Compose and Material 3 (WaterWise, BP Log, Hushly)
 - Developer: PurposeLab Studio
 - About the studio: [About PurposeLab Studio](https://purposelabstudio.com/about/): who builds the apps, what the studio makes, and the principles behind it.
 - Press and media: [PurposeLab Studio Press Resources](https://purposelabstudio.com/press/): verified studio facts, product summaries, logos, screenshots, canonical links, and coverage guidance.
