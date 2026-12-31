@@ -8,7 +8,7 @@
 Every trackable short link, what it is for, and who has it.
 127 links · 22 held by people (2 given out,
 20 free) · 105 for our own channels.
-Generated 2026-09-18.
+Generated 2026-12-31.
 
 Store links device-detect: Android → Play Store, iPhone → App Store, desktop →
 a landing page with both buttons and a QR code. Web products keep the same

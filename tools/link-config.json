@@ -1,6 +1,8 @@
 {
   "baseUrl": "https://purposelabstudio.com",
   "goatcounter": "https://purposelabstudio.goatcounter.com/count",
+  "inviteApi": "",
+  "inviteRewards": false,
   "apps": {
     "folio": {
       "name": "Zolio",

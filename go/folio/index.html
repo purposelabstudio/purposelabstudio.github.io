@@ -36,8 +36,13 @@
   var utmContent = (q.get('utm_content') || '').trim();
   var refRaw = (q.get('ref') || '').trim();
   var refNum = /^[0-9]+$/.test(refRaw) ? refRaw : '';  // Founding member number, digits only
+  // Zolio invite code and message ID. Shapes match the app; anything else is dropped.
+  var inv = (q.get('inv') || '').trim();
+  if (!/^ZL-[2-9A-HJKMNP-TV-Z]{8}$/.test(inv)) inv = '';
+  var vm = (q.get('vm') || '').trim();
+  if (!inv || !/^[a-z0-9_]{1,40}$/.test(vm)) vm = '';
   var app = APPS[a];
-  // Synthesize a clean, per-campaign GoatCounter path (never the per-user ref).
+  // Synthesize a clean, per-campaign GoatCounter path (never the per-user ref or invite code).
   var gcPath = '/go/r/' + (a || 'unknown') + (utmSource ? '-' + utmSource : '') + (utmCampaign ? '-' + utmCampaign : '');
   try {
     new Image().src = GC + '?p=' + encodeURIComponent(gcPath)
@@ -47,7 +52,7 @@
   } catch (e) {}
 
   // Play delivers only ONE value to the installed app: the referrer param,
-  // so pack every attribution field (utm_* + Founding ref) into it, then
+  // so pack every attribution field (utm_*, Founding ref, invite) into it, then
   // single-encode the whole string onto the Play URL.
   function playReferrer() {
     return [
@@ -56,7 +61,9 @@
       utmCampaign ? 'utm_campaign=' + utmCampaign : '',
       utmTerm ? 'utm_term=' + utmTerm : '',
       utmContent ? 'utm_content=' + utmContent : '',
-      refNum ? 'ref=' + refNum : ''
+      refNum ? 'ref=' + refNum : '',
+      inv ? 'inv=' + inv : '',
+      vm ? 'vm=' + vm : ''
     ].filter(Boolean).join('&');
   }
   // Apple campaign token: a single value, <=40 chars; it cannot carry the ref.
@@ -99,7 +106,21 @@
     else if (isAndroid) target = PLAY;
     else if (isIOS && APPSTORE) target = APPSTORE;
   }
-  if (target) { setTimeout(function () { location.replace(target); }, 120); return; }
+  // Count one open for this invite code. No cookie or visitor ID, and the
+  // redirect never waits for it. Off until inviteApi is set in link-config.json.
+  var INVITE_API = "";
+  if (INVITE_API && inv && navigator.sendBeacon) {
+    try {
+      var open = { code: inv, platform: isAndroid ? 'android' : isIOS ? 'ios' : 'other' };
+      if (/^[a-z0-9_]{1,40}$/.test(utmCampaign)) open.moment = utmCampaign;
+      if (vm) open.message = vm;
+      navigator.sendBeacon(INVITE_API + '/v1/open', JSON.stringify(open));
+    } catch (e) {}
+  }
+  // The App Store passes nothing to a new install, so an invited iPhone friend
+  // gets one button that also copies the invite, instead of an instant redirect.
+  var iosInvite = !!(INVITE_API && inv && isIOS && APPSTORE && target === APPSTORE && a === 'folio');
+  if (target && !iosInvite) { setTimeout(function () { location.replace(target); }, 120); return; }
 
   // Desktop / iOS-no-build / unknown app → render the landing.
   // Anchors are built with DOM APIs (not innerHTML) so reflected query params
@@ -110,6 +131,71 @@
     el.href = href;
     el.textContent = label;
     return el;
+  }
+  // The page an invited iPhone friend sees before the App Store.
+  function showInvite() {
+    var all = {"en":{"top":"A friend thought of you","title":"There’s a \u003cem>first page\u003c/em> waiting for you","prompt":"Tell me one small thing about today.","body":"One line a day in a private notebook that stays on your phone. Free, no account, no ads.","button":"Get Zolio free","paste":"When Zolio opens, tap Paste and they’ll know you made it.","plus":"When you write your first page, your friend gets a step closer to Zolio Plus.","code":"Your friend’s code, just in case:"},"hi":{"top":"किसी दोस्त ने आपको याद किया","title":"आपका \u003cem>पहला पन्ना\u003c/em> आपका इंतज़ार कर रहा है","prompt":"आज की कोई एक छोटी सी बात बताइए।","body":"अपनी निजी नोटबुक में रोज़ बस एक लाइन। आप जो लिखेंगे, आपके फ़ोन में ही रहेगा। मुफ़्त है, न अकाउंट चाहिए, न कोई विज्ञापन है।","button":"Zolio मुफ़्त में पाएँ","paste":"Zolio खुलने पर “पेस्ट” पर टैप करें। आपके दोस्त को आपके आने की ख़बर मिल जाएगी।","plus":"जब आप अपना पहला पन्ना लिखेंगे, तो आपका दोस्त Zolio Plus के एक कदम और करीब पहुँच जाएगा।","code":"दोस्त का कोड, अगर ज़रूरत पड़े:"},"mr":{"top":"एका मित्राला तुमची आठवण आली","title":"तुमचं \u003cem>पहिलं पान\u003c/em> तुमची वाट पाहतंय","prompt":"आजची एक छोटीशी गोष्ट सांगा.","body":"तुमच्या खाजगी वहीत रोज फक्त एक ओळ. तुम्ही लिहिलेलं तुमच्या फोनमध्येच राहतं. मोफत आहे, अकाउंट लागत नाही, जाहिराती नाहीत.","button":"Zolio मोफत मिळवा","paste":"Zolio उघडल्यावर “पेस्ट करा” वर टॅप करा, म्हणजे तुम्ही आलात हे तुमच्या मित्राला कळेल.","plus":"तुम्ही पहिलं पान लिहिलं की तुमचा मित्र Zolio Plus च्या आणखी एक पाऊल जवळ जाईल.","code":"मित्राचा कोड, लागला तर:"},"gu":{"top":"એક મિત્રે તમને યાદ કર્યા","title":"તમારું \u003cem>પહેલું પાનું\u003c/em> તમારી રાહ જુએ છે","prompt":"આજની એક નાની વાત કહો.","body":"તમારી ખાનગી નોટબુકમાં રોજ બસ એક લીટી. તમે જે લખો તે તમારા ફોનમાં જ રહે છે. મફત છે, અકાઉન્ટની જરૂર નથી, જાહેરાત પણ નથી.","button":"Zolio મફત મેળવો","paste":"Zolio ખૂલે ત્યારે “પેસ્ટ કરો” પર ટૅપ કરો, એટલે તમારા મિત્રને ખબર પડશે કે તમે આવી ગયા.","plus":"તમે પહેલું પાનું લખશો ત્યારે તમારો મિત્ર Zolio Plusની એક ડગલું વધુ નજીક પહોંચશે.","code":"મિત્રનો કોડ, જરૂર પડે તો:"},"bn":{"top":"এক বন্ধু আপনার কথা ভেবেছে","title":"একটা \u003cem>প্রথম পাতা\u003c/em> আপনার অপেক্ষায় আছে","prompt":"আজকের ছোট্ট একটা কথা বলুন।","body":"নিজের ব্যক্তিগত নোটবুকে দিনে মাত্র এক লাইন। যা লিখবেন, আপনার ফোনেই থাকবে। ফ্রি, অ্যাকাউন্ট লাগে না, বিজ্ঞাপনও নেই।","button":"ফ্রি Zolio নিন","paste":"Zolio খুললে “পেস্ট”-এ ট্যাপ করুন, তাহলেই আপনার বন্ধু জানবে আপনি এসে গেছেন।","plus":"আপনি প্রথম পাতা লিখলে আপনার বন্ধু Zolio Plus-এর দিকে আরও এক ধাপ এগিয়ে যাবে।","code":"বন্ধুর কোড, যদি দরকার হয়:"},"ta":{"top":"ஒரு நண்பருக்கு உங்கள் ஞாபகம் வந்தது","title":"ஒரு \u003cem>முதல் பக்கம்\u003c/em> உங்களுக்காகக் காத்திருக்கிறது","prompt":"இன்று நடந்த ஒரு சின்ன விஷயத்தைச் சொல்லுங்கள்.","body":"உங்கள் தனிப்பட்ட குறிப்பேட்டில் தினமும் ஒரே ஒரு வரி. நீங்கள் எழுதுவது உங்கள் போனிலேயே இருக்கும். இலவசம், கணக்கு தேவையில்லை, விளம்பரமும் இல்லை.","button":"Zolio-வை இலவசமாகப் பெறுங்கள்","paste":"Zolio திறந்ததும் “ஒட்டு” என்பதைத் தட்டுங்கள். நீங்கள் வந்துவிட்டீர்கள் என்று உங்கள் நண்பருக்குத் தெரிந்துவிடும்.","plus":"நீங்கள் முதல் பக்கத்தை எழுதியதும், உங்கள் நண்பர் Zolio Plus-க்கு இன்னும் ஒரு படி நெருங்கிவிடுவார்.","code":"நண்பரின் குறியீடு, தேவைப்பட்டால்:"},"te":{"top":"మీ ఫ్రెండ్ ఒకరు మిమ్మల్ని గుర్తు చేసుకున్నారు","title":"ఒక \u003cem>మొదటి పేజీ\u003c/em> మీ కోసం ఎదురుచూస్తోంది","prompt":"ఈ రోజు జరిగిన ఒక చిన్న విషయం చెప్పండి.","body":"మీ ప్రైవేట్ నోట్‌బుక్‌లో రోజుకు ఒక్క లైన్. మీరు రాసింది మీ ఫోన్‌లోనే ఉంటుంది. ఉచితం, అకౌంట్ అక్కర్లేదు, ప్రకటనలు లేవు.","button":"Zolio ఉచితంగా పొందండి","paste":"Zolio తెరుచుకోగానే “పేస్ట్” నొక్కండి. మీరు వచ్చారని మీ ఫ్రెండ్‌కి తెలుస్తుంది.","plus":"మీరు మొదటి పేజీ రాయగానే, మీ ఫ్రెండ్ Zolio Plusకు ఇంకో అడుగు దగ్గరవుతారు.","code":"మీ ఫ్రెండ్ కోడ్, అవసరమైతే:"},"es":{"top":"Un amigo se acordó de ti","title":"Te espera tu \u003cem>primera página\u003c/em>","prompt":"Cuéntame una cosita de hoy.","body":"Una línea al día en un cuaderno privado que se queda en tu teléfono. Gratis, sin cuenta y sin anuncios.","button":"Descarga Zolio gratis","paste":"Cuando se abra Zolio, toca Pegar y tu amigo sabrá que ya llegaste.","plus":"Cuando escribas tu primera página, tu amigo estará un paso más cerca de Zolio Plus.","code":"El código de tu amigo, por si acaso:"},"pt":{"top":"Um amigo lembrou de você","title":"Sua \u003cem>primeira página\u003c/em> está esperando por você","prompt":"Me conta uma coisinha de hoje.","body":"Uma linha por dia num caderno privado que fica no seu celular. Grátis, sem conta e sem anúncios.","button":"Baixe o Zolio grátis","paste":"Quando o Zolio abrir, toque em Colar e seu amigo vai saber que você chegou.","plus":"Quando você escrever sua primeira página, seu amigo fica um passo mais perto do Zolio Plus.","code":"O código do seu amigo, se precisar:"},"it":{"top":"Un amico ha pensato a te","title":"C’è una \u003cem>prima pagina\u003c/em> che ti aspetta","prompt":"Raccontami una piccola cosa di oggi.","body":"Una riga al giorno in un quaderno privato che resta sul tuo telefono. Gratis, senza account e senza pubblicità.","button":"Scarica Zolio gratis","paste":"Quando si apre Zolio, tocca Incolla e il tuo amico saprà che ci sei.","plus":"Quando scriverai la tua prima pagina, il tuo amico sarà un passo più vicino a Zolio Plus.","code":"Il codice del tuo amico, se ti serve:"},"fr":{"top":"Un ami a pensé à vous","title":"Votre \u003cem>première page\u003c/em> vous attend","prompt":"Racontez-moi une petite chose de votre journée.","body":"Une ligne par jour dans un carnet privé qui reste sur votre téléphone. Gratuit, sans compte et sans pub.","button":"Obtenir Zolio gratuitement","paste":"Quand Zolio s’ouvre, touchez Coller et votre ami saura que vous êtes là.","plus":"Quand vous écrirez votre première page, votre ami fera un pas de plus vers Zolio Plus.","code":"Le code de votre ami, au cas où :"},"de":{"top":"Da hat jemand an dich gedacht","title":"Deine \u003cem>erste Seite\u003c/em> wartet auf dich","prompt":"Erzähl mir eine Kleinigkeit von heute.","body":"Eine Zeile am Tag in einem privaten Notizbuch, das auf deinem Handy bleibt. Kostenlos, ohne Konto, ohne Werbung.","button":"Zolio gratis laden","paste":"Tippe auf „Einsetzen“, wenn Zolio sich öffnet. Dann weiß deine Freundin oder dein Freund, dass du da bist.","plus":"Wenn du deine erste Seite schreibst, ist deine Freundin oder dein Freund Zolio Plus einen Schritt näher.","code":"Dein Einladungscode, falls du ihn brauchst:"},"nl":{"top":"Een vriend moest aan je denken","title":"Er ligt een \u003cem>eerste pagina\u003c/em> voor je klaar","prompt":"Vertel me iets kleins over vandaag.","body":"Elke dag één regel in een privénotitieboek dat op je telefoon blijft. Gratis, zonder account en zonder reclame.","button":"Download Zolio gratis","paste":"Tik op ‘Plak’ als Zolio opent, dan weet je vriend dat je er bent.","plus":"Als je je eerste pagina schrijft, komt je vriend een stapje dichter bij Zolio Plus.","code":"De code van je vriend, voor het geval dat:"},"ru":{"top":"О вас вспомнил друг","title":"Вас ждёт \u003cem>первая страница\u003c/em>","prompt":"Расскажите об одной мелочи из сегодняшнего дня.","body":"Одна строчка в день в личном дневнике, который остаётся на вашем телефоне. Бесплатно, без регистрации и рекламы.","button":"Скачать Zolio бесплатно","paste":"Когда Zolio откроется, нажмите «Вставить», и друг узнает, что вы уже здесь.","plus":"Когда вы напишете первую страницу, друг станет на шаг ближе к Zolio Plus.","code":"Код друга, на всякий случай:"},"uk":{"top":"Друг згадав про тебе","title":"На тебе чекає \u003cem>перша сторінка\u003c/em>","prompt":"Розкажи про одну дрібничку із сьогоднішнього дня.","body":"Один рядок на день у приватному щоденнику, який лишається на твоєму телефоні. Безкоштовно, без акаунта й реклами.","button":"Отримати Zolio безкоштовно","paste":"Коли Zolio відкриється, натисни «Вставити», і друг знатиме, що ти вже тут.","plus":"Коли ти напишеш першу сторінку, друг стане на крок ближче до Zolio Plus.","code":"Код друга, про всяк випадок:"},"pl":{"top":"Ktoś znajomy o Tobie pomyślał","title":"Czeka na Ciebie \u003cem>pierwsza strona\u003c/em>","prompt":"Opowiedz mi o jednej małej rzeczy z dzisiejszego dnia.","body":"Jedna linijka dziennie w prywatnym notesie, który zostaje w Twoim telefonie. Za darmo, bez konta i bez reklam.","button":"Pobierz Zolio za darmo","paste":"Gdy Zolio się otworzy, dotknij „Wklej”, a znajomy dowie się, że już jesteś.","plus":"Gdy napiszesz pierwszą stronę, znajomy będzie o krok bliżej Zolio Plus.","code":"Kod od znajomego, na wszelki wypadek:"},"cs":{"top":"Kamarád si na tebe vzpomněl","title":"Čeká na tebe \u003cem>první stránka\u003c/em>","prompt":"Pověz mi jednu maličkost z dneška.","body":"Jeden řádek denně v soukromém zápisníku, který zůstává ve tvém telefonu. Zdarma, bez účtu a bez reklam.","button":"Stáhnout Zolio zdarma","paste":"Až se Zolio otevře, klepni na Vložit a kamarád se dozví, že jsi tady.","plus":"Až napíšeš svou první stránku, kamarád bude o krok blíž k Zolio Plus.","code":"Kód od kamaráda, kdyby byl potřeba:"},"hu":{"top":"Egy barátod gondolt rád","title":"Vár rád az \u003cem>első oldalad\u003c/em>","prompt":"Mesélj egy apróságot a mai napodról.","body":"Naponta egy sor egy privát füzetben, ami a telefonodon marad. Ingyenes, fiók és reklám nélkül.","button":"Zolio letöltése ingyen","paste":"Amikor megnyílik a Zolio, koppints a Beillesztés gombra, és a barátod tudni fogja, hogy megérkeztél.","plus":"Amikor megírod az első oldaladat, a barátod egy lépéssel közelebb kerül a Zolio Plushoz.","code":"A barátod kódja, ha esetleg kellene:"},"ro":{"top":"Un prieten s-a gândit la tine","title":"Te așteaptă \u003cem>prima pagină\u003c/em>","prompt":"Spune-mi un lucru mic despre ziua de azi.","body":"Un rând pe zi, într-un caiet privat care rămâne pe telefonul tău. Gratuit, fără cont și fără reclame.","button":"Descarcă Zolio gratuit","paste":"Când se deschide Zolio, atinge „Lipiți”, iar prietenul tău va ști că ai ajuns.","plus":"Când scrii prima pagină, prietenul tău e cu un pas mai aproape de Zolio Plus.","code":"Codul prietenului tău, dacă ai nevoie de el:"},"sv":{"top":"En vän tänkte på dig","title":"En \u003cem>första sida\u003c/em> väntar på dig","prompt":"Berätta en liten sak om i dag.","body":"En rad om dagen i en privat anteckningsbok som stannar i din telefon. Gratis, utan konto och utan reklam.","button":"Hämta Zolio gratis","paste":"När Zolio öppnas trycker du på Klistra in, så vet din vän att du är här.","plus":"När du skriver din första sida kommer din vän ett steg närmare Zolio Plus.","code":"Din väns kod, för säkerhets skull:"},"da":{"top":"En ven tænkte på dig","title":"Der venter en \u003cem>første side\u003c/em> på dig","prompt":"Fortæl mig en lille ting om i dag.","body":"Én linje om dagen i en privat notesbog, der bliver på din telefon. Gratis, uden konto og uden reklamer.","button":"Hent Zolio gratis","paste":"Tryk på ”Sæt ind”, når Zolio åbner, så ved din ven, at du er her.","plus":"Når du skriver din første side, kommer din ven et skridt tættere på Zolio Plus.","code":"Din vens kode, for en sikkerheds skyld:"},"fi":{"top":"Ystävä ajatteli sinua","title":"\u003cem>Ensimmäinen sivu\u003c/em> odottaa sinua","prompt":"Kerro yksi pieni asia tästä päivästä.","body":"Yksi rivi päivässä yksityiseen muistikirjaan, joka pysyy puhelimessasi. Ilmainen, ei tiliä, ei mainoksia.","button":"Lataa Zolio ilmaiseksi","paste":"Kun Zolio avautuu, napauta Sijoita, niin ystäväsi tietää, että pääsit perille.","plus":"Kun kirjoitat ensimmäisen sivusi, ystäväsi pääsee askeleen lähemmäs Zolio Plussaa.","code":"Ystäväsi koodi varmuuden vuoksi:"},"zh":{"top":"有位朋友想到了你","title":"\u003cem>第一页\u003c/em>正等着你来写","prompt":"说说今天的一件小事吧。","body":"每天一句，写在只属于你的小本子里，内容就留在你的手机上。免费，不用注册，没有广告。","button":"免费下载 Zolio","paste":"打开 Zolio 后，点一下“粘贴”，朋友就知道你来了。","plus":"等你写下第一页，朋友就离 Zolio Plus 更近一步。","code":"朋友的邀请码，万一用得上："},"zh_Hant":{"top":"有位朋友想到了你","title":"\u003cem>第一頁\u003c/em>正等著你來寫","prompt":"說說今天的一件小事吧。","body":"每天一句，寫在只屬於你的小本子裡，內容就留在你的手機上。免費，不用註冊，沒有廣告。","button":"免費下載 Zolio","paste":"打開 Zolio 後，點一下「貼上」，朋友就知道你來了。","plus":"等你寫下第一頁，朋友就離 Zolio Plus 更近一步。","code":"朋友的邀請碼，萬一用得上："},"ja":{"top":"友だちから、あなたへ","title":"\u003cem>最初のページ\u003c/em>が、あなたを待っています","prompt":"今日あった小さなことを、ひとつ教えてください。","body":"1日1行、自分だけのノートに。書いたことはスマホの中に残ります。無料で、アカウント登録も広告もありません。","button":"Zolioを無料で入手","paste":"Zolioが開いたら「ペースト」をタップしてください。あなたが来たことが友だちに伝わります。","plus":"あなたが最初のページを書くと、友だちがZolio Plusに一歩近づきます。","code":"友だちのコード（念のため）："},"ko":{"top":"친구가 내 생각을 했나 봐요","title":"\u003cem>첫 페이지\u003c/em>가 기다리고 있어요","prompt":"오늘 있었던 작은 일 하나만 들려주세요.","body":"나만 보는 노트에 하루 한 줄. 쓴 글은 내 휴대폰에 남아요. 무료이고, 계정도 광고도 없어요.","button":"Zolio 무료로 받기","paste":"Zolio가 열리면 ‘붙여넣기’를 탭하세요. 내가 왔다는 걸 친구가 알게 돼요.","plus":"첫 페이지를 쓰면 친구가 Zolio Plus에 한 걸음 더 가까워져요.","code":"친구 코드예요. 혹시 필요하면 쓰세요:"},"id":{"top":"Ada teman yang ingat kamu","title":"\u003cem>Halaman pertama\u003c/em> sudah menunggumu","prompt":"Ceritakan satu hal kecil tentang hari ini.","body":"Satu baris sehari di buku catatan pribadi yang tetap ada di ponselmu. Gratis, tanpa akun, tanpa iklan.","button":"Dapatkan Zolio gratis","paste":"Saat Zolio terbuka, ketuk Tempel, dan temanmu akan tahu kamu sudah sampai.","plus":"Saat kamu menulis halaman pertamamu, temanmu selangkah lebih dekat ke Zolio Plus.","code":"Kode temanmu, untuk jaga-jaga:"},"vi":{"top":"Có một người bạn vừa nghĩ đến bạn","title":"\u003cem>Trang đầu tiên\u003c/em> đang chờ bạn","prompt":"Kể mình nghe một điều nhỏ của hôm nay nhé.","body":"Mỗi ngày một dòng trong cuốn sổ riêng tư, nằm ngay trên điện thoại của bạn. Miễn phí, không cần tài khoản, không quảng cáo.","button":"Tải Zolio miễn phí","paste":"Khi Zolio mở ra, chạm “Dán” để người mời biết bạn đã đến.","plus":"Khi bạn viết trang đầu tiên, người mời bạn sẽ tiến gần thêm một bước tới Zolio Plus.","code":"Mã của người mời, phòng khi cần:"},"ar":{"top":"صديق لك فكّر فيك","title":"\u003cem>صفحتك الأولى\u003c/em> في انتظارك","prompt":"احكِ لي شيئًا صغيرًا عن يومك.","body":"سطر واحد كل يوم في دفتر خاص يبقى على هاتفك. مجاني، بلا حساب وبلا إعلانات.","button":"احصل على Zolio مجانًا","paste":"عندما يُفتح Zolio، اضغط على «لصق» وسيعرف صديقك أنك وصلت.","plus":"عندما تكتب صفحتك الأولى، يقترب صديقك خطوة من Zolio Plus.","code":"رمز صديقك، إن احتجت إليه:"},"tr":{"top":"Bir arkadaşın seni düşündü","title":"\u003cem>İlk sayfan\u003c/em> seni bekliyor","prompt":"Bana bugünden küçük bir şey anlat.","body":"Telefonunda kalan özel bir deftere günde bir satır. Ücretsiz, hesap yok, reklam yok.","button":"Zolio’yu ücretsiz indir","paste":"Zolio açılınca Yapıştır’a dokun, arkadaşın geldiğini bilsin.","plus":"İlk sayfanı yazdığında arkadaşın Zolio Plus’a bir adım daha yaklaşır.","code":"Arkadaşının kodu, lazım olursa:"},"uz":{"top":"Do‘stingiz sizni esladi","title":"\u003cem>Birinchi sahifangiz\u003c/em> sizni kutyapti","prompt":"Bugungi kuningizdan bitta kichik narsa aytib bering.","body":"Telefoningizda qoladigan shaxsiy daftarga har kuni bir qator. Bepul, hisob ochish shart emas, reklama ham yo‘q.","button":"Zolio’ni bepul yuklab oling","paste":"Zolio ochilganda “Joylash” (Paste) tugmasini bosing, shunda do‘stingiz kelganingizni biladi.","plus":"Birinchi sahifangizni yozganingizda, do‘stingiz Zolio Plus’ga yana bir qadam yaqinlashadi.","code":"Do‘stingizning kodi, kerak bo‘lib qolsa:"}};
+    var want = (navigator.languages || [navigator.language || 'en']);
+    var lang = 'en';
+    for (var i = 0; i < want.length; i++) {
+      var tag = String(want[i] || '').toLowerCase();
+      var hant = /^zh-(hant|tw|hk|mo)/.test(tag);
+      var base = hant ? 'zh_Hant' : tag.split('-')[0];
+      if (all[base]) { lang = base; break; }
+    }
+    var t = all[lang];
+    document.documentElement.setAttribute('lang', lang.replace('_', '-'));
+    if (lang === 'ar') document.documentElement.setAttribute('dir', 'rtl');
+    document.title = 'Zolio';
+    var page = document.getElementById('invite');
+    function add(parent, tag, cls, text) {
+      var el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text) el.textContent = text;
+      parent.appendChild(el);
+      return el;
+    }
+    add(page, 'p', 'eyebrow', t.top);
+    var h = add(page, 'h1', '');
+    // Our own words only; the pieces go in as text, never as markup.
+    var parts = t.title.split(/<\/?em>/);
+    add(h, 'span', '', parts[0]); add(h, 'em', '', parts[1] || ''); add(h, 'span', '', parts[2] || '');
+    var card = add(page, 'div', 'card');
+    add(card, 'p', 'hand', t.prompt);
+    add(page, 'p', 'body', t.body);
+    var get = storeLink(APPSTORE, t.button);
+    var invite = "https://purposelabstudio.com" + '/go/folio?' + (utmCampaign ? 'c=' + encodeURIComponent(utmCampaign) + '&' : '')
+      + 'inv=' + inv + (vm ? '&vm=' + vm : '');
+    get.addEventListener('click', function () {
+      copyInvite(invite);
+      if (INVITE_API && navigator.sendBeacon) {
+        try { navigator.sendBeacon(INVITE_API + '/v1/open', JSON.stringify({ code: inv, platform: 'ios', action: 'get' })); } catch (e) {}
+      }
+    });
+    page.appendChild(get);
+    add(page, 'p', 'small', t.paste);
+    if (false) add(page, 'p', 'small', t.plus);
+    var code = add(page, 'p', 'small', t.code + ' ');
+    add(code, 'b', '', inv);
+    page.style.display = 'flex';
+  }
+  // Copies the invite with a private mark beside it. Zolio can see that mark
+  // without reading the clipboard, so its Paste card only shows for invites.
+  function copyInvite(invite) {
+    var marked = false;
+    function onCopy(e) {
+      try {
+        e.clipboardData.setData('text/plain', invite);
+        e.clipboardData.setData('text/html', '<a href="' + invite.replace(/&/g, '&amp;') + '">Zolio</a>');
+        e.clipboardData.setData('application/x-zolio-invite', '1');
+        e.preventDefault();
+        marked = true;
+      } catch (err) {}
+    }
+    document.addEventListener('copy', onCopy);
+    try { document.execCommand('copy'); } catch (e) {}
+    document.removeEventListener('copy', onCopy);
+    if (!marked) { try { navigator.clipboard.writeText(invite).catch(function () {}); } catch (e) {} }
   }
   document.addEventListener('DOMContentLoaded', function () {
     var wrap = document.getElementById('landing');
@@ -126,6 +212,7 @@
     icon.src = app.icon; icon.alt = app.name + ' icon';
     document.getElementById('name').textContent = app.name;
     document.getElementById('tag').textContent = app.tagline;
+    if (iosInvite) { showInvite(); return; }
     if (WEB) buttons.appendChild(storeLink(WEB, app.webLabel || ('Open ' + app.name)));
     if (PLAY) buttons.appendChild(storeLink(PLAY, 'Get it on Google Play'));
     if (APPSTORE) buttons.appendChild(storeLink(APPSTORE, 'Download on the App Store'));
@@ -144,10 +231,24 @@
   #landing img.icon { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 6px 20px rgba(45,42,38,.16); }
   #landing h1 { font-size: 22px; font-weight: 700; }
   #landing p.tag { color: #6E685E; font-size: 15px; }
-  .store { display: inline-block; width: 100%; padding: 12px 18px; border-radius: 12px;
+  .store { display: inline-block; width: 100%; min-height: 44px; padding: 12px 18px; border-radius: 12px;
     background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; }
   .store + .store { background: #2D2A26; margin-top: 10px; }
   #buttons { display: flex; flex-direction: column; width: 100%; margin-top: 4px; }
+  @font-face { font-family: "Playfair Display"; src: url("/assets/fonts/playfair-400.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: Caveat; src: url("/assets/fonts/caveat-400.woff2") format("woff2"); font-display: swap; }
+  #invite { display: none; flex-direction: column; align-items: center; text-align: center; width: 100%; max-width: 360px; color: #33382E; }
+  #invite .eyebrow { color: #7A5A26; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+  #invite .eyebrow:lang(ar), #invite .eyebrow:lang(hi), #invite .eyebrow:lang(mr), #invite .eyebrow:lang(gu), #invite .eyebrow:lang(bn), #invite .eyebrow:lang(ta), #invite .eyebrow:lang(te) { letter-spacing: 0; font-size: 14px; }
+  #invite h1 { font: 400 32px/1.25 "Playfair Display", Georgia, serif; margin: 12px 0 26px; text-wrap: balance; }
+  #invite h1 em { color: #7A5A26; font-style: italic; }
+  #invite .card { position: relative; width: 100%; min-height: 104px; padding: 26px 22px; border-radius: 18px; background: #FFFEFA; border: 1px solid #DED8CA; box-shadow: 0 12px 30px rgba(45,42,38,.11); text-align: start; }
+  #invite .card::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: -9px; height: 9px; border-radius: 0 0 16px 16px; background: #F3EEE1; border: 1px solid #DED8CA; border-top: 0; }
+  #invite .hand { font: 400 26px/1.3 Caveat, "Segoe Print", cursive; }
+  #invite .body { margin: 34px 0 26px; color: #5F5D50; font-size: 16px; line-height: 1.5; }
+  #invite .store { background: #546945; min-height: 54px; padding: 16px 18px; border-radius: 15px; font-size: 16px; }
+  #invite .small { color: #5F5D50; font-size: 14px; line-height: 1.5; margin-top: 12px; }
+  #invite .small b { white-space: nowrap; user-select: all; -webkit-user-select: all; }
 </style>
 </head>
 <body>
@@ -157,5 +258,6 @@
     <p class="tag" id="tag"></p>
     <div id="buttons"></div>
   </main>
+  <main id="invite"></main>
 </body>
 </html>

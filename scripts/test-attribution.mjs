@@ -41,11 +41,11 @@ const crumbsScript = [...crumbsHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)]
 check('extracted redirect script from go/crumbs/index.html', !!crumbsScript);
 
 /** Run the real redirect script with a mocked device + query, capture the store URL it navigates to. */
-function runRedirect({ search, ua, platform = '', maxTouchPoints = 0, src = script }) {
+function runRedirect({ search, ua, platform = '', maxTouchPoints = 0, src = script, sendBeacon }) {
   let navigated = null;
   const ctx = {
     location: { search, pathname: '/go/r/', replace: (u) => { navigated = u; } },
-    navigator: { userAgent: ua, platform, maxTouchPoints },
+    navigator: { userAgent: ua, platform, maxTouchPoints, sendBeacon },
     document: {
       title: 'Opening…',
       referrer: '',
@@ -131,6 +131,110 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)';
   check('minimal /go/crumbs preserves web attribution',
     url === 'https://purposelabstudio.com/crumbs/?utm_source=share&utm_medium=referral&utm_campaign=launch&ref=42',
     url);
+}
+
+// --- Zolio invite codes: carried to Android only, never altering existing links ---
+{
+  const base = 'https://play.google.com/store/apps/details?id=com.purposelab.folio&referrer=utm_source%3Dshare%26utm_medium%3Dreferral%26utm_campaign%3Drecap';
+  const go = (search, ua = ANDROID, extra = {}) => runRedirect({ search, ua, src: folioScript, ...extra });
+  check('invite code and message reach the Play referrer',
+    go('?c=recap&inv=ZL-Z3NKXMCT&vm=recap_01') === base + '%26inv%3DZL-Z3NKXMCT%26vm%3Drecap_01');
+  check('Founding ref still travels beside an invite code',
+    go('?c=recap&ref=42&inv=ZL-Z3NKXMCT') === base + '%26ref%3D42%26inv%3DZL-Z3NKXMCT');
+  for (const bad of ['ZL-Z3NKXMC', 'ZL-Z3NKXMCTT', 'zl-z3nkxmct', 'ZL-Z3NKXMC0', 'ZL-Z3NKXMCU', 'ZL-Z3NK&ref=9', '42']) {
+    const url = go('?c=recap&vm=recap_01&inv=' + encodeURIComponent(bad));
+    check(`bad invite code dropped: ${bad}`, url === base, url);
+  }
+  check('bad message dropped, code kept',
+    go('?c=recap&inv=ZL-Z3NKXMCT&vm=' + encodeURIComponent('Hi there!')) === base + '%26inv%3DZL-Z3NKXMCT');
+  check('App Store link is unchanged by an invite code',
+    go('?c=recap&inv=ZL-Z3NKXMCT&vm=recap_01', IOS) === go('?c=recap', IOS));
+
+  const opened = (src, search, ua) => {
+    const sent = [];
+    const url = runRedirect({ search, ua, src, sendBeacon: (to, body) => { sent.push([to, JSON.parse(body)]); return true; } });
+    return { sent, url };
+  };
+  check('no open is counted while the invite API is unset',
+    opened(folioScript, '?c=recap&inv=ZL-Z3NKXMCT', ANDROID).sent.length === 0);
+  const live = folioScript.replace(/var INVITE_API = "[^"]*";/, 'var INVITE_API = "https://invites.example";');
+  check('test enables the real beacon code', live !== folioScript);
+  const hit = opened(live, '?c=recap&inv=ZL-Z3NKXMCT&vm=recap_01', IOS);
+  check('one open carries only code, moment, message and platform', JSON.stringify(hit.sent) === JSON.stringify([
+    ['https://invites.example/v1/open', { code: 'ZL-Z3NKXMCT', platform: 'ios', moment: 'recap', message: 'recap_01' }]]),
+    JSON.stringify(hit.sent));
+  check('ordinary links never contact the invite API', opened(live, '?c=recap&ref=42', ANDROID).sent.length === 0);
+  // iPhone friends: one page with one button, only when the invite API is on and the code is valid.
+  const landing = (src, search, { clipboard, marks = true, languages = ['en-GB'], beacon = () => true } = {}) => {
+    const byId = {}, sent = [], clip = {};
+    let ready, navigated = null, copyListener;
+    const el = (tag) => ({ tag, style: {}, kids: [], on: {}, appendChild(k) { this.kids.push(k); }, addEventListener(t, f) { this.on[t] = f; }, setAttribute(k, v) { this[k] = v; } });
+    const root = el('html');
+    root.style = { setProperty() {} };
+    vm.runInNewContext(src, {
+      location: { search, replace: (u) => { navigated = u; } },
+      navigator: { userAgent: IOS, platform: '', maxTouchPoints: 5, languages, clipboard,
+        sendBeacon: (u, b) => { sent.push([u, JSON.parse(b)]); return beacon(); } },
+      document: { title: '', referrer: '',
+        addEventListener: (t, f) => { if (t === 'copy') copyListener = f; else ready = f; },
+        removeEventListener: () => { copyListener = undefined; },
+        execCommand: () => { if (!marks) return false; copyListener({ preventDefault() {}, clipboardData: { setData: (t, v) => { clip[t] = v; } } }); return true; },
+        documentElement: root, getElementById: (id) => (byId[id] ??= el(id)), createElement: el },
+      Image: class { set src(_v) {} }, setTimeout: (f) => f(), encodeURIComponent, URL, URLSearchParams, Math,
+    });
+    if (!navigated && ready) ready();
+    const all = [];
+    const walk = (e) => { all.push(e); e.kids?.forEach(walk); };
+    if (byId.invite) walk(byId.invite);
+    return { navigated, sent, clip, root, shown: byId.invite?.style.display === 'flex', all,
+      button: all.find((e) => e.className === 'store'), text: all.map((e) => e.textContent ?? '').join(' ') };
+  };
+  const link = 'https://purposelabstudio.com/go/folio?c=recap&inv=ZL-Z3NKXMCT&vm=recap_01';
+  const page = landing(live, '?c=recap&inv=ZL-Z3NKXMCT&vm=recap_01');
+  check('iPhone friend sees the page with one button, not a redirect', page.navigated === null && page.shown
+    && page.all.filter((e) => e.className === 'store').length === 1);
+  check('iPhone button opens the same App Store link as today', page.button?.href === go('?c=recap', IOS), page.button?.href);
+  check('the page shows the code and says to tap Paste', page.text.includes('ZL-Z3NKXMCT') && /tap Paste/.test(page.text), page.text);
+  check('it promises no Plus while rewards are off', !/Plus/.test(page.text), page.text);
+  const rewarding = live.replace("if (false) add(page, 'p', 'small', t.plus)", "if (true) add(page, 'p', 'small', t.plus)");
+  check('it says who benefits once rewards are on', rewarding !== live && /closer to Zolio Plus/.test(landing(rewarding, '?inv=ZL-Z3NKXMCT').text));
+  page.button.on.click();
+  check('Get Zolio copies the invite with the private mark', page.clip['text/plain'] === link
+    && page.clip['application/x-zolio-invite'] === '1' && page.clip['text/html'] === `<a href="${link.replace(/&/g, '&amp;')}">Zolio</a>`, JSON.stringify(page.clip));
+  check('Get Zolio is counted apart from opens', JSON.stringify(page.sent.at(-1)) === JSON.stringify(
+    ['https://invites.example/v1/open', { code: 'ZL-Z3NKXMCT', platform: 'ios', action: 'get' }]), JSON.stringify(page.sent));
+  const plain = [];
+  const old = landing(live, '?inv=ZL-Z3NKXMCT', { marks: false, clipboard: { writeText: (t) => { plain.push(t); return Promise.resolve(); } } });
+  old.button.on.click();
+  check('a browser that ignores the mark still copies the link', plain.join() === 'https://purposelabstudio.com/go/folio?inv=ZL-Z3NKXMCT', plain.join());
+  for (const clipboard of [undefined, { writeText: () => { throw new Error('blocked'); } }, { writeText: () => Promise.reject(new Error('denied')) }]) {
+    let threw = false;
+    try { landing(live, '?inv=ZL-Z3NKXMCT', { marks: false, clipboard }).button.on.click(); } catch { threw = true; }
+    check('a blocked copy never stops the App Store link', !threw);
+  }
+  let threw = false;
+  try { landing(live, '?inv=ZL-Z3NKXMCT', { beacon: () => { throw new Error('blocked'); } }).button.on.click(); } catch { threw = true; }
+  check('a blocked count never stops the App Store link', !threw);
+  const copy = JSON.parse(readFileSync(join(ROOT, 'tools/invite-copy.json'), 'utf8'));
+  for (const [lang, words] of Object.entries(copy)) {
+    check(`invite words are complete: ${lang}`, Object.keys(copy.en).every((k) => words[k]?.trim())
+      && (words.title.match(/<em>.+<\/em>/g) ?? []).length === 1 && !/[\u2013\u2014]/.test(Object.values(words).join('')));
+    const tag = { zh_Hant: 'zh-TW' }[lang] ?? lang;
+    check(`the page speaks ${lang}`, landing(live, '?inv=ZL-Z3NKXMCT', { languages: [tag, 'en'] }).text.includes(words.button));
+  }
+  check('Arabic reads right to left', !copy.ar || landing(live, '?inv=ZL-Z3NKXMCT', { languages: ['ar-AE'] }).root.dir === 'rtl');
+  check('other languages fall back to English', landing(live, '?inv=ZL-Z3NKXMCT', { languages: ['xx'] }).text.includes(copy.en.button));
+  check('iPhone without a valid code still redirects at once',
+    landing(live, '?c=recap&inv=ZL-BAD').navigated === go('?c=recap', IOS));
+  check('iPhone with the invite API unset still redirects at once',
+    landing(folioScript, '?c=recap&inv=ZL-Z3NKXMCT').navigated === go('?c=recap', IOS));
+  const aasa = JSON.parse(readFileSync(join(ROOT, '.well-known/apple-app-site-association'), 'utf8')).applinks.details;
+  check('the app only claims invite links', aasa.length === 1 && aasa[0].appIDs.join() === 'N68Z9W3748.com.purposelab.folio'
+    && aasa[0].components.every((c) => /^\/go\/folio\/?$/.test(c['/']) && c['?'].inv === 'ZL-????????'));
+
+  const broken = runRedirect({ search: '?c=recap&inv=ZL-Z3NKXMCT', ua: ANDROID, src: live,
+    sendBeacon: () => { throw new Error('blocked'); } });
+  check('a blocked beacon does not stop the redirect', broken === base + '%26inv%3DZL-Z3NKXMCT', String(broken));
 }
 
 if (failed) {

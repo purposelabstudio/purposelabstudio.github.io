@@ -23,6 +23,8 @@ const CONFIG_PATH = join(ROOT, 'tools', 'link-config.json');
 const OUT_DIR = join(ROOT, 'go');
 
 const config = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+// What an invited friend reads, by language. English is the fallback.
+const inviteCopy = JSON.parse(readFileSync(new URL('./invite-copy.json', import.meta.url), 'utf8'));
 const { baseUrl, goatcounter, apps, placements } = config;
 const creators = config.creators || {};
 
@@ -355,8 +357,13 @@ function redirectorPage(opts) {
   var utmContent = (q.get('utm_content') || '').trim();
   var refRaw = (q.get('ref') || '').trim();
   var refNum = /^[0-9]+$/.test(refRaw) ? refRaw : '';  // Founding member number, digits only
+  // Zolio invite code and message ID. Shapes match the app; anything else is dropped.
+  var inv = (q.get('inv') || '').trim();
+  if (!/^ZL-[2-9A-HJKMNP-TV-Z]{8}$/.test(inv)) inv = '';
+  var vm = (q.get('vm') || '').trim();
+  if (!inv || !/^[a-z0-9_]{1,40}$/.test(vm)) vm = '';
   var app = APPS[a];
-  // Synthesize a clean, per-campaign GoatCounter path (never the per-user ref).
+  // Synthesize a clean, per-campaign GoatCounter path (never the per-user ref or invite code).
   var gcPath = '/go/r/' + (a || 'unknown') + (utmSource ? '-' + utmSource : '') + (utmCampaign ? '-' + utmCampaign : '');
   try {
     new Image().src = GC + '?p=' + encodeURIComponent(gcPath)
@@ -366,7 +373,7 @@ function redirectorPage(opts) {
   } catch (e) {}
 
   // Play delivers only ONE value to the installed app: the referrer param,
-  // so pack every attribution field (utm_* + Founding ref) into it, then
+  // so pack every attribution field (utm_*, Founding ref, invite) into it, then
   // single-encode the whole string onto the Play URL.
   function playReferrer() {
     return [
@@ -375,7 +382,9 @@ function redirectorPage(opts) {
       utmCampaign ? 'utm_campaign=' + utmCampaign : '',
       utmTerm ? 'utm_term=' + utmTerm : '',
       utmContent ? 'utm_content=' + utmContent : '',
-      refNum ? 'ref=' + refNum : ''
+      refNum ? 'ref=' + refNum : '',
+      inv ? 'inv=' + inv : '',
+      vm ? 'vm=' + vm : ''
     ].filter(Boolean).join('&');
   }
   // Apple campaign token: a single value, <=40 chars; it cannot carry the ref.
@@ -418,7 +427,21 @@ function redirectorPage(opts) {
     else if (isAndroid) target = PLAY;
     else if (isIOS && APPSTORE) target = APPSTORE;
   }
-  if (target) { setTimeout(function () { location.replace(target); }, 120); return; }
+  // Count one open for this invite code. No cookie or visitor ID, and the
+  // redirect never waits for it. Off until inviteApi is set in link-config.json.
+  var INVITE_API = ${jsLit(config.inviteApi || '')};
+  if (INVITE_API && inv && navigator.sendBeacon) {
+    try {
+      var open = { code: inv, platform: isAndroid ? 'android' : isIOS ? 'ios' : 'other' };
+      if (/^[a-z0-9_]{1,40}$/.test(utmCampaign)) open.moment = utmCampaign;
+      if (vm) open.message = vm;
+      navigator.sendBeacon(INVITE_API + '/v1/open', JSON.stringify(open));
+    } catch (e) {}
+  }
+  // The App Store passes nothing to a new install, so an invited iPhone friend
+  // gets one button that also copies the invite, instead of an instant redirect.
+  var iosInvite = !!(INVITE_API && inv && isIOS && APPSTORE && target === APPSTORE && a === 'folio');
+  if (target && !iosInvite) { setTimeout(function () { location.replace(target); }, 120); return; }
 
   // Desktop / iOS-no-build / unknown app → render the landing.
   // Anchors are built with DOM APIs (not innerHTML) so reflected query params
@@ -429,6 +452,71 @@ function redirectorPage(opts) {
     el.href = href;
     el.textContent = label;
     return el;
+  }
+  // The page an invited iPhone friend sees before the App Store.
+  function showInvite() {
+    var all = ${jsLit(defApp === 'folio' ? inviteCopy : { en: inviteCopy.en })};
+    var want = (navigator.languages || [navigator.language || 'en']);
+    var lang = 'en';
+    for (var i = 0; i < want.length; i++) {
+      var tag = String(want[i] || '').toLowerCase();
+      var hant = /^zh-(hant|tw|hk|mo)/.test(tag);
+      var base = hant ? 'zh_Hant' : tag.split('-')[0];
+      if (all[base]) { lang = base; break; }
+    }
+    var t = all[lang];
+    document.documentElement.setAttribute('lang', lang.replace('_', '-'));
+    if (lang === 'ar') document.documentElement.setAttribute('dir', 'rtl');
+    document.title = 'Zolio';
+    var page = document.getElementById('invite');
+    function add(parent, tag, cls, text) {
+      var el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text) el.textContent = text;
+      parent.appendChild(el);
+      return el;
+    }
+    add(page, 'p', 'eyebrow', t.top);
+    var h = add(page, 'h1', '');
+    // Our own words only; the pieces go in as text, never as markup.
+    var parts = t.title.split(/<\\/?em>/);
+    add(h, 'span', '', parts[0]); add(h, 'em', '', parts[1] || ''); add(h, 'span', '', parts[2] || '');
+    var card = add(page, 'div', 'card');
+    add(card, 'p', 'hand', t.prompt);
+    add(page, 'p', 'body', t.body);
+    var get = storeLink(APPSTORE, t.button);
+    var invite = ${jsLit(baseUrl)} + '/go/folio?' + (utmCampaign ? 'c=' + encodeURIComponent(utmCampaign) + '&' : '')
+      + 'inv=' + inv + (vm ? '&vm=' + vm : '');
+    get.addEventListener('click', function () {
+      copyInvite(invite);
+      if (INVITE_API && navigator.sendBeacon) {
+        try { navigator.sendBeacon(INVITE_API + '/v1/open', JSON.stringify({ code: inv, platform: 'ios', action: 'get' })); } catch (e) {}
+      }
+    });
+    page.appendChild(get);
+    add(page, 'p', 'small', t.paste);
+    if (${jsLit(config.inviteRewards === true)}) add(page, 'p', 'small', t.plus);
+    var code = add(page, 'p', 'small', t.code + ' ');
+    add(code, 'b', '', inv);
+    page.style.display = 'flex';
+  }
+  // Copies the invite with a private mark beside it. Zolio can see that mark
+  // without reading the clipboard, so its Paste card only shows for invites.
+  function copyInvite(invite) {
+    var marked = false;
+    function onCopy(e) {
+      try {
+        e.clipboardData.setData('text/plain', invite);
+        e.clipboardData.setData('text/html', '<a href="' + invite.replace(/&/g, '&amp;') + '">Zolio</a>');
+        e.clipboardData.setData('application/x-zolio-invite', '1');
+        e.preventDefault();
+        marked = true;
+      } catch (err) {}
+    }
+    document.addEventListener('copy', onCopy);
+    try { document.execCommand('copy'); } catch (e) {}
+    document.removeEventListener('copy', onCopy);
+    if (!marked) { try { navigator.clipboard.writeText(invite).catch(function () {}); } catch (e) {} }
   }
   document.addEventListener('DOMContentLoaded', function () {
     var wrap = document.getElementById('landing');
@@ -445,6 +533,7 @@ function redirectorPage(opts) {
     icon.src = app.icon; icon.alt = app.name + ' icon';
     document.getElementById('name').textContent = app.name;
     document.getElementById('tag').textContent = app.tagline;
+    if (iosInvite) { showInvite(); return; }
     if (WEB) buttons.appendChild(storeLink(WEB, app.webLabel || ('Open ' + app.name)));
     if (PLAY) buttons.appendChild(storeLink(PLAY, 'Get it on Google Play'));
     if (APPSTORE) buttons.appendChild(storeLink(APPSTORE, 'Download on the App Store'));
@@ -463,10 +552,24 @@ function redirectorPage(opts) {
   #landing img.icon { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 6px 20px rgba(45,42,38,.16); }
   #landing h1 { font-size: 22px; font-weight: 700; }
   #landing p.tag { color: #6E685E; font-size: 15px; }
-  .store { display: inline-block; width: 100%; padding: 12px 18px; border-radius: 12px;
+  .store { display: inline-block; width: 100%; min-height: 44px; padding: 12px 18px; border-radius: 12px;
     background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; }
   .store + .store { background: #2D2A26; margin-top: 10px; }
   #buttons { display: flex; flex-direction: column; width: 100%; margin-top: 4px; }
+  @font-face { font-family: "Playfair Display"; src: url("/assets/fonts/playfair-400.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: Caveat; src: url("/assets/fonts/caveat-400.woff2") format("woff2"); font-display: swap; }
+  #invite { display: none; flex-direction: column; align-items: center; text-align: center; width: 100%; max-width: 360px; color: #33382E; }
+  #invite .eyebrow { color: #7A5A26; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+  #invite .eyebrow:lang(ar), #invite .eyebrow:lang(hi), #invite .eyebrow:lang(mr), #invite .eyebrow:lang(gu), #invite .eyebrow:lang(bn), #invite .eyebrow:lang(ta), #invite .eyebrow:lang(te) { letter-spacing: 0; font-size: 14px; }
+  #invite h1 { font: 400 32px/1.25 "Playfair Display", Georgia, serif; margin: 12px 0 26px; text-wrap: balance; }
+  #invite h1 em { color: #7A5A26; font-style: italic; }
+  #invite .card { position: relative; width: 100%; min-height: 104px; padding: 26px 22px; border-radius: 18px; background: #FFFEFA; border: 1px solid #DED8CA; box-shadow: 0 12px 30px rgba(45,42,38,.11); text-align: start; }
+  #invite .card::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: -9px; height: 9px; border-radius: 0 0 16px 16px; background: #F3EEE1; border: 1px solid #DED8CA; border-top: 0; }
+  #invite .hand { font: 400 26px/1.3 Caveat, "Segoe Print", cursive; }
+  #invite .body { margin: 34px 0 26px; color: #5F5D50; font-size: 16px; line-height: 1.5; }
+  #invite .store { background: #546945; min-height: 54px; padding: 16px 18px; border-radius: 15px; font-size: 16px; }
+  #invite .small { color: #5F5D50; font-size: 14px; line-height: 1.5; margin-top: 12px; }
+  #invite .small b { white-space: nowrap; user-select: all; -webkit-user-select: all; }
 </style>
 </head>
 <body>
@@ -476,6 +579,7 @@ function redirectorPage(opts) {
     <p class="tag" id="tag"></p>
     <div id="buttons"></div>
   </main>
+  <main id="invite"></main>
 </body>
 </html>
 `;
